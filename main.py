@@ -56,3 +56,11 @@ def update_services(service_id:int,changes:ServiceUpdate):
             return s
 
     raise HTTPException(status_code=404, detail="Service not found")
+
+@app.delete("/services/{service_id}",status_code=204)
+def delete_sercice(service_id:int):
+    for s in SERVICES:
+        if s["id"]==service_id:
+            SERVICES.remove(s)
+            return
+    raise HTTPException(status_code=404,detail="Service not found")
