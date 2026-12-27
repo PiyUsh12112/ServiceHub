@@ -1,6 +1,7 @@
 from fastapi import FastAPI
 from fastapi import HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel,Field
+from enum import Enum
 
 SERVICES = [
     {"id": 1, "name": "Pipe repair",        "category": "plumbing",   "city": "Pune",   "price": 499},
@@ -10,14 +11,30 @@ SERVICES = [
 ]
 
 class ServiceCreate(BaseModel):
-    name: str
+    name: str=Field(min_length=3,max_length=100)
     category: str
     city: str
-    price: int
+    price: int=Field(gt=0)
+class Role(str,Enum):
+    customer="customer"
+    provider="provider"
+    admin="admin"
 
 class ServiceUpdate(BaseModel):          # for PATCH: every field optional
     name: str | None = None
     price: int | None = None
+
+class UserCreate(BaseModel):
+    name: str = Field(min_length=2)
+    email: str
+    password: str = Field(min_length=8)
+    role: Role = Role.customer
+
+class UserOut(BaseModel):
+    id:int
+    name:str
+    email:str
+    role:Role
 
 app = FastAPI(
     title="ServiceHub API",
@@ -29,6 +46,14 @@ app = FastAPI(
 def health_check():
     return{"status":"healthy"}
 
+@app.get("/services/{service_id}")
+def get_service(service_id:int):
+    for s in SERVICES:
+        if s["id"]==service_id:
+            return s
+
+    raise HTTPException(status_code=404,detail="service not found")
+
 @app.get("/services")
 def list_services(category:str | None=None,city:str | None=None ,max_price:int | None=None):
     if category:
@@ -38,17 +63,16 @@ def list_services(category:str | None=None,city:str | None=None ,max_price:int |
         results=[s for s in results if s["city"]==city]
     if max_price:
         results=[s for s in results if s["price"]<max_price]
-        return results
-    return SERVICES
+    return results
     
-@app.post("/services")
+@app.post("/services",status_code=201)
 def create_service(service:ServiceCreate):
     new_id=max(s["id"] for s in SERVICES)+1
     next_id={"id":new_id,**service.model_dump()}
     SERVICES.append(next_id)
     return next_id
 
-@app.patch("/services"/{services_id})
+@app.patch("/services/{service_id}")
 def update_services(service_id:int,changes:ServiceUpdate):
     for s in SERVICES:
         if s["id"]==service_id:
@@ -64,3 +88,21 @@ def delete_sercice(service_id:int):
             SERVICES.remove(s)
             return
     raise HTTPException(status_code=404,detail="Service not found")
+
+User=[]
+@app.post("/users",status_code=201,response_model=UserOut)
+def register_user(user:UserCreate):
+    for u in User:
+        if u["email"]==user.email:
+            raise HTTPException(status_code=409,detail="Email already exist")
+    new_user={"id":len(User)+1,**user.model_dump()}
+    User.append(new_user)
+    return new_user
+
+@app.get("/user/{user_id}")
+def user(user_id):
+    for s in User:
+        if s["id"]==user_id:
+            return s
+
+    raise HTTPException(status_code=404,detail="user not found")
