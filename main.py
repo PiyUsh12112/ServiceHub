@@ -1,7 +1,15 @@
-from fastapi import FastAPI
+from fastapi import FastAPI,Depends
+from sqlalchemy.orm import Session
+from sqlalchemy import text
+from database import get_db
 from fastapi import HTTPException
 from pydantic import BaseModel,Field
 from enum import Enum
+from database import get_db
+from database import Base, engine
+import models
+
+Base.metadata.create_all(bind=engine)
 
 SERVICES = [
     {"id": 1, "name": "Pipe repair",        "category": "plumbing",   "city": "Pune",   "price": 499},
@@ -41,6 +49,15 @@ app = FastAPI(
     description="Home services marketplace",
     version="1.0.0"
 )
+
+@app.get("/db-check")
+def check_database(db: Session = Depends(get_db)):
+    result = db.execute(text("SELECT 1")).scalar_one()
+
+    return {
+        "database": "connected",
+        "result": result
+    }
 
 @app.get("/health")
 def health_check():
@@ -106,3 +123,12 @@ def user(user_id):
             return s
 
     raise HTTPException(status_code=404,detail="user not found")
+
+@app.get("/db-check")
+def check_database(db: Session = Depends(get_db)):
+    result = db.execute(text("SELECT 1")).scalar_one()
+
+    return {
+        "database": "connected",
+        "result": result
+    }
