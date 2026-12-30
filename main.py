@@ -3,13 +3,17 @@ from sqlalchemy.orm import Session
 from sqlalchemy import text
 from database import get_db
 from fastapi import HTTPException
-from pydantic import BaseModel,Field
+from pydantic import BaseModel,Field,ConfigDict
 from enum import Enum
 from database import get_db
+from sqlalchemy import select
 from database import Base, engine
+from pwdlib import PasswordHash
 import models
 
 Base.metadata.create_all(bind=engine)
+
+password_hasher = PasswordHash.recommended()
 
 SERVICES = [
     {"id": 1, "name": "Pipe repair",        "category": "plumbing",   "city": "Pune",   "price": 499},
@@ -36,9 +40,9 @@ class UserCreate(BaseModel):
     name: str = Field(min_length=2)
     email: str
     password: str = Field(min_length=8)
-    role: Role = Role.customer
 
 class UserOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
     id:int
     name:str
     email:str
@@ -106,14 +110,32 @@ def delete_sercice(service_id:int):
             return
     raise HTTPException(status_code=404,detail="Service not found")
 
-User=[]
-@app.post("/users",status_code=201,response_model=UserOut)
-def register_user(user:UserCreate):
-    for u in User:
-        if u["email"]==user.email:
-            raise HTTPException(status_code=409,detail="Email already exist")
-    new_user={"id":len(User)+1,**user.model_dump()}
-    User.append(new_user)
+@app.post("/users", status_code=201, response_model=UserOut)
+def register_user(
+    user: UserCreate,
+    db: Session = Depends(get_db)
+):
+    existing_user = db.scalar(
+        select(models.User).where(models.User.email == user.email)
+    )
+
+    if existing_user:
+        raise HTTPException(
+            status_code=409,
+            detail="Email already exists"
+        )
+
+    new_user = models.User(
+        name=user.name,
+        email=user.email,
+        password_hash=password_hasher.hash(user.password),
+        role="customer"
+    )
+
+    db.add(new_user)
+    db.commit()
+    db.refresh(new_user)
+
     return new_user
 
 @app.get("/user/{user_id}")
